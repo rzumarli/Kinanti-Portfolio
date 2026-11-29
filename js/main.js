@@ -107,11 +107,12 @@
               wrap: wrap,
               parts: Array.prototype.slice.call(wrap.children),
               pinTop: 0,
+              sticky: false,
               lastY: null
             };
           });
 
-        var ZONE = 150;
+        var ZONE = 260;
         var scale = 1;
         var ticking = false;
 
@@ -122,8 +123,10 @@
           scale = isNaN(zoomValue) || !zoomValue ? 1 : zoomValue;
 
           items.forEach(function (item) {
-            var top = parseFloat(getComputedStyle(item.wrap).top);
+            var cs = getComputedStyle(item.wrap);
+            var top = parseFloat(cs.top);
             item.pinTop = (isNaN(top) ? 0 : top) * scale;
+            item.sticky = cs.position === "sticky";
           });
         }
 
@@ -141,17 +144,28 @@
           if (!stack.getClientRects().length) return;
 
           items.forEach(function (item) {
-            var distance = item.wrap.getBoundingClientRect().top - item.pinTop;
-            var range = ZONE * scale;
             var y = 0;
 
-            if (distance > 0 && distance < range) {
-              // Magnetic pull with no overshoot: the card starts easing in
-              // at scroll speed, gets drawn toward its stop, then settles
-              // softly without snapping back.
-              var t = distance / range;
-              var remaining = 1 - t;
-              y = -distance * remaining * remaining;
+            if (item.sticky) {
+              var distance =
+                item.wrap.getBoundingClientRect().top - item.pinTop;
+              var range = ZONE * scale;
+
+              if (distance > 0 && distance < range) {
+                // Magnetic pull, strengthened: inside the zone the card
+                // is drawn toward its pin point with a squared falloff
+                // scaled by 1.6, so mid-approach it rides up to about
+                // 60px ahead of the raw scroll position, then settles
+                // flush as it pins. The pull is capped at 85% of the
+                // remaining distance, so the card never overshoots
+                // past its stop.
+                var t = distance / range;
+                var remaining = 1 - t;
+                y = -Math.min(
+                  distance * remaining * remaining * 1.6,
+                  distance * 0.85
+                );
+              }
             }
 
             setOffset(item, y);
