@@ -452,7 +452,10 @@
           // A link to the page already open (back-to-top, logo, the current
           // nav item) would normally reload the page. Glide to the top
           // instead, instantly when the user prefers reduced motion.
+          // While the inertial engine (script 12) is active it owns all
+          // scrolling, so hand the glide to it first.
           event.preventDefault();
+          if (window.__kpSmoothTo && window.__kpSmoothTo(0)) return;
           var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
           window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
         });
@@ -489,11 +492,146 @@
           if (!el) return;
 
           event.preventDefault();
+          // While the inertial engine (script 12) is active it owns all
+          // scrolling: hand it the target position, honouring the same
+          // scroll-padding offset scrollIntoView would have used.
+          var pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+          var y = el.getBoundingClientRect().top + window.scrollY - pad;
+          if (window.__kpSmoothTo && window.__kpSmoothTo(y)) {
+            try {
+              history.pushState(null, "", url.hash);
+            } catch (e) {}
+            return;
+          }
           var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
           el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
           try {
             history.pushState(null, "", url.hash);
           } catch (e) {}
+        });
+      })();
+
+/* --- script 12 --- */
+      (function () {
+        // Inertial smooth scrolling for the mouse wheel, the lerp engine
+        // pattern: wheel deltas accumulate into a target position and a
+        // requestAnimationFrame loop eases the real scroll position
+        // toward it, 10% of the remaining distance per frame, snapping
+        // the last 0.4px. Active only on wide screens with a fine
+        // pointer and no reduced-motion preference; touch, mobile,
+        // keyboard and scrollbar keep native scrolling. While active it
+        // owns all scrolling on the page: scripts 10 and 11 hand their
+        // glides to it through window.__kpSmoothTo, and the kp-smooth
+        // class on <html> switches the CSS scroll-behavior off so the
+        // two smoothing layers never fight.
+        var mqFine = window.matchMedia("(pointer: fine)");
+        var mqWide = window.matchMedia("(min-width: 721px)");
+        var mqReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+        var target = window.scrollY,
+          current = target,
+          applied = target,
+          raf = 0;
+
+        function active() {
+          return mqFine.matches && mqWide.matches && !mqReduce.matches;
+        }
+
+        function maxScroll() {
+          return Math.max(
+            0,
+            document.documentElement.scrollHeight - window.innerHeight
+          );
+        }
+
+        function loop() {
+          raf = 0;
+          if (Math.abs(window.scrollY - applied) > 2) {
+            // Something else scrolled (scrollbar drag, a native jump):
+            // resync to it and let it be.
+            target = current = applied = window.scrollY;
+            return;
+          }
+          current += (target - current) * 0.1;
+          if (Math.abs(target - current) < 0.4) current = target;
+          window.scrollTo(0, current);
+          applied = window.scrollY;
+          if (current !== target) raf = requestAnimationFrame(loop);
+        }
+
+        function kick() {
+          if (!raf) raf = requestAnimationFrame(loop);
+        }
+
+        function cancel() {
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+        }
+
+        function insideScrollable(node) {
+          for (
+            ;
+            node && node.nodeType === 1 && node !== document.body;
+            node = node.parentElement
+          ) {
+            if (
+              node.scrollHeight > node.clientHeight + 1 &&
+              /(auto|scroll)/.test(getComputedStyle(node).overflowY)
+            ) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        window.addEventListener(
+          "wheel",
+          function (event) {
+            if (!active()) return;
+            if (
+              event.ctrlKey ||
+              event.defaultPrevented ||
+              Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
+              document.documentElement.style.overflow === "hidden" ||
+              insideScrollable(event.target)
+            ) {
+              return;
+            }
+            event.preventDefault();
+            if (!raf) target = current = applied = window.scrollY;
+            var delta =
+              event.deltaMode === 1
+                ? event.deltaY * 16
+                : event.deltaMode === 2
+                  ? event.deltaY * window.innerHeight
+                  : event.deltaY;
+            target = Math.max(0, Math.min(maxScroll(), target + delta));
+            kick();
+          },
+          { passive: false }
+        );
+
+        window.addEventListener("keydown", cancel, true);
+        window.addEventListener("pointerdown", cancel, true);
+
+        // Glide to an absolute Y through the engine. Returns false when
+        // the engine is not active here, so callers fall back to their
+        // own native glide.
+        window.__kpSmoothTo = function (y) {
+          if (!active()) return false;
+          if (!raf) current = applied = window.scrollY;
+          target = Math.max(0, Math.min(maxScroll(), y));
+          kick();
+          return true;
+        };
+
+        function syncClass() {
+          document.documentElement.classList.toggle("kp-smooth", active());
+          if (!active()) cancel();
+        }
+        syncClass();
+        [mqFine, mqWide, mqReduce].forEach(function (mq) {
+          if (mq.addEventListener) mq.addEventListener("change", syncClass);
         });
       })();
 
