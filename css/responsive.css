@@ -37,6 +37,16 @@ body {
   width: 100% !important;
 }
 
+/* Tools marquee: true full bleed at any width. The rule above turns its
+   fixed 1512px width into 100% of the frame's content box, but the
+   inline centering margin survives, so the strip started flush at the
+   left edge and stopped short on the right, slicing an icon mid-way.
+   Widen it by both frame paddings and pull it left by one padding. */
+.tools-marquee {
+  width: calc(100% + 2 * clamp(20px, 6.42vw, 97px)) !important;
+  margin-left: calc(-1 * clamp(20px, 6.42vw, 97px)) !important;
+}
+
 [style*="width: 1318px"] {
   width: 100% !important;
 }
