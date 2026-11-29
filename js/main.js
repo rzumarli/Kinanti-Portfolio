@@ -457,4 +457,43 @@
           window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
         });
       })();
-    
+
+/* --- script 11 --- */
+      (function () {
+        // Smooth scrolling for in-page anchor links (for example #contact).
+        // The stylesheet already sets scroll-behavior: smooth on html; this
+        // handler makes the glide explicit on every page, keeps the URL
+        // hash in sync without the browser's instant jump, and honours
+        // reduced motion. scrollIntoView respects the scroll-padding-top
+        // set in the CSS, so targets stop below the sticky header.
+        function normalize(path) {
+          return path.replace(/\.html$/, "").replace(/\/$/, "");
+        }
+
+        document.addEventListener("click", function (event) {
+          var target = event.target;
+          var link = target && target.closest ? target.closest("a[href]") : null;
+          if (!link || link.target || link.hasAttribute("download")) return;
+
+          var url;
+          try {
+            url = new URL(link.getAttribute("href"), window.location.href);
+          } catch (e) {
+            return;
+          }
+          if (url.origin !== window.location.origin) return;
+          if (normalize(url.pathname) !== normalize(window.location.pathname)) return;
+          if (!url.hash || url.hash === "#") return;
+
+          var el = document.getElementById(url.hash.slice(1));
+          if (!el) return;
+
+          event.preventDefault();
+          var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+          try {
+            history.pushState(null, "", url.hash);
+          } catch (e) {}
+        });
+      })();
+
