@@ -16,6 +16,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        background-color: #f9f5f2;
       }
     
 
@@ -357,6 +358,7 @@
       html {
         scroll-behavior: smooth;
         scroll-padding-top: 120px;
+        background-color: #f9f5f2;
       }
 
       @media (prefers-reduced-motion: reduce) {
